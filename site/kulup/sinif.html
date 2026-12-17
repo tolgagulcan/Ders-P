@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Kulüp Seçimi</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1d2433; --muted:#6b7280; --line:#e3e6eb; --accent:#1f6feb; --ok:#1a7f37; --warn:#b45309; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:14px 16px; position:sticky; top:0; z-index:5; }
+  header h1 { margin:0; font-size:18px; }
+  header .sub { color:var(--muted); font-size:14px; margin-top:2px; }
+  main { max-width:760px; margin:0 auto; padding:12px 12px 120px; }
+  .msg { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin:16px 0; }
+  .tools { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:10px 0; display:flex; flex-direction:column; gap:10px; }
+  .tools .line { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .tools select { font-size:15px; padding:9px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); flex:1; min-width:150px; }
+  .row, .lhead { display:grid; grid-template-columns:26px 44px 1fr 1fr 1.25fr; gap:8px; align-items:center; }
+  .row { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:6px 0; cursor:pointer; user-select:none; }
+  .lhead { padding:8px 12px; border-bottom:2px solid var(--line); }
+  .stick { position:sticky; top:62px; z-index:4; background:var(--bg); padding-top:4px; }
+  .lhead button { background:none; color:var(--ink); border:0; padding:4px 0; font-size:13px; font-weight:700; text-align:left; text-transform:uppercase; letter-spacing:.03em; cursor:pointer; }
+  .lhead button.on { color:var(--accent); }
+  .lhead input { width:22px; height:22px; accent-color:var(--accent); }
+  .row.checked { background:#eef4ff; border-color:var(--accent); }
+  .row input, .all input { width:22px; height:22px; flex:none; accent-color:var(--accent); }
+  .no { color:var(--muted); font-variant-numeric:tabular-nums; }
+  .nm { font-weight:600; font-size:15px; min-width:0; overflow-wrap:anywhere; }
+  .badge { font-size:12px; font-weight:700; border-radius:10px; padding:4px 8px; text-align:center; line-height:1.25; }
+  .none { font-size:13px; color:var(--muted); text-align:center; }
+  .bar { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line); padding:10px 14px; display:flex; gap:12px; align-items:center; justify-content:space-between; }
+  .bar .info b { font-size:15px; }
+  .bar .state { font-size:13px; color:var(--muted); min-height:18px; }
+  .bar .state.ok { color:var(--ok); }
+  .bar .state.err { color:#b42318; }
+  button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:11px 20px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.finished { background:var(--ok); }
+  .toast { position:fixed; left:50%; bottom:84px; transform:translateX(-50%); background:#1d2433; color:#fff; padding:10px 18px; border-radius:8px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90vw; text-align:center; }
+  .toast.show { opacity:1; }
+  .bulk { display:flex; gap:8px; align-items:center; margin:6px 0 10px; font-size:14px; color:var(--muted); flex-wrap:wrap; }
+  .bulk select { width:auto; max-width:none; }
+  .bulk button { padding:8px 14px; font-size:14px; background:#fff; color:var(--accent); border:1px solid var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Kulüp Seçimi</h1>
+  <div class="sub" id="sub">Yükleniyor…</div>
+</header>
+<main id="main"></main>
+<div class="bar" id="bar" hidden>
+  <div class="info"><b id="cnt"></b><div class="state" id="state"></div></div>
+  <button id="finish">Sınıf tamam</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/*API-START*/
+// Veri katmanı: yalnızca bu blok arka uca (Supabase) bağlıdır. Başka bir veritabanına geçilecekse yalnızca burası değişir.
+const SB_URL = "https://ijmwxvjewcvcukynbntt.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlqbXd4dmpld2N2Y3VreW5ibnR0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDkzMDc5MTEsImV4cCI6MjA2NDg4MzkxMX0.TR-bZ8wbotjOMYSLKJf6vxemlzAoIPWwZYA-c47m1LU";
+const token = new URLSearchParams(location.search).get("t");
+async function rpc(fn, body) {
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+const API = {
+  validToken: () => /^[0-9a-f-]{36}$/i.test(token || ""),
+  get: () => rpc("kulup_get_class", { p_token: token }),
+  setClub: (studentId, clubId) => rpc("kulup_set_club", { p_token: token, p_student_id: studentId, p_club_id: clubId }),
+  saveAll: (list) => rpc("kulup_save", { p_token: token, p_assignments: list }),
+  finish: (done) => rpc("kulup_finish", { p_token: token, p_done: done })
+};
+/*API-END*/
+
+const $ = id => document.getElementById(id);
+let data = null, pending = 0, sortKey = "first", sortDir = 1;
+const checked = new Set();
+const hue = id => (id * 33 + 8) % 360;
+const col = id => `hsl(${hue(id)} 70% 86%)`, colD = id => `hsl(${hue(id)} 55% 30%)`;
+const tr = (a, b) => String(a).localeCompare(String(b), "tr");
+
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), 2600); }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c])); }
+function clubName(id) { const c = data.clubs.find(c => c.id === id); return c ? c.name : ""; }
+function counts() { const sel = data.students.filter(s => s.club_id != null).length; return { sel, total: data.students.length }; }
+function setState(text, cls) { const el = $("state"); el.textContent = text; el.className = "state " + (cls || ""); }
+function refreshBar() {
+  const { sel, total } = counts();
+  $("cnt").textContent = `${sel} / ${total} öğrenci için kulüp seçildi`;
+  const b = $("finish");
+  b.textContent = data.done_at ? "Tamamlandı ✓" : "Sınıf tamam";
+  b.classList.toggle("finished", !!data.done_at);
+}
+// ad / soyad: veritabanı ayrı veriyorsa onu, yoksa son kelimeyi soyad say
+function parts(s) {
+  if (s.first != null && s.last != null) return [s.first, s.last];
+  const w = s.name.trim().split(/\s+/); return [w.slice(0, -1).join(" "), w[w.length - 1]];
+}
+function sorted() {
+  const arr = data.students.slice();
+  const key = s => sortKey === "no" ? [String(s.no).padStart(8, "0"), ""] : sortKey === "first" ? [parts(s)[0], parts(s)[1]] : sortKey === "last" ? [parts(s)[1], parts(s)[0]] : [s.club_id == null ? "\uffff" : clubName(s.club_id), parts(s)[0]];
+  arr.sort((a, b) => { const x = key(a), y = key(b); return (tr(x[0], y[0]) || tr(x[1], y[1])) * sortDir; });
+  return arr;
+}
+
+function render() {
+  $("title").textContent = `${data.class_name} Sınıfı – Kulüp Seçimi`;
+  $("sub").textContent = (data.teacher ? `Sınıf öğretmeni: ${data.teacher} · ` : "") + "Öğrencileri işaretleyin, kulübü seçip Uygula'ya basın.";
+  const opts = '<option value="">Kulüp seçin…</option>' + data.clubs.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("") + '<option value="none">— Kulübü kaldır —</option>';
+  $("main").innerHTML = `
+    <div class="stick">
+    <div class="tools">
+      <div class="line"><select id="clubSel">${opts}</select><button id="applyBtn" type="button">Uygula</button></div>
+      <div class="line" style="min-height:34px"><span id="selCount" style="color:var(--muted);font-size:14px"></span>
+        <button id="clearBtn" type="button" style="display:none;padding:6px 12px;font-size:14px;background:#fff;color:var(--accent);border:1px solid var(--accent)">Seçimi kaldır</button></div>
+    </div>
+    <div class="lhead"><span></span>
+      <button data-k="no">No</button><button data-k="first">Ad</button><button data-k="last">Soyad</button><button data-k="club">Kulüp</button></div>
+    </div>
+    <div id="rows"></div>`;
+  $("clearBtn").onclick = () => { checked.clear(); paintRows(); };
+  $("applyBtn").onclick = onApply;
+  document.querySelectorAll(".lhead button").forEach(b => b.onclick = () => {
+    if (sortKey === b.dataset.k) sortDir = -sortDir; else { sortKey = b.dataset.k; sortDir = 1; }
+    paintRows();
+  });
+  $("bar").hidden = false;
+  paintRows(); refreshBar();
+}
+
+function paintRows() {
+  document.querySelectorAll(".lhead button").forEach(b => {
+    const on = b.dataset.k === sortKey;
+    b.classList.toggle("on", on);
+    b.textContent = { no:"No", first:"Ad", last:"Soyad", club:"Kulüp" }[b.dataset.k] + (on ? (sortDir === 1 ? " ↑" : " ↓") : "");
+  });
+  $("rows").innerHTML = sorted().map(s => `
+    <div class="row${checked.has(s.id) ? " checked" : ""}" data-id="${s.id}">
+      <input type="checkbox" ${checked.has(s.id) ? "checked" : ""}>
+      <div class="no">${s.no}</div>
+      <div class="nm">${esc(parts(s)[0])}</div>
+      <div class="nm">${esc(parts(s)[1])}</div>
+      ${s.club_id != null ? `<div class="badge" style="background:${col(s.club_id)};color:${colD(s.club_id)}">${esc(clubName(s.club_id))}</div>` : '<div class="none">—</div>'}
+    </div>`).join("");
+  document.querySelectorAll("#rows .row").forEach(r => r.onclick = e => {
+    const id = +r.dataset.id;
+    if (checked.has(id)) checked.delete(id); else checked.add(id);
+    if (e.target.tagName !== "INPUT") r.querySelector("input").checked = checked.has(id);
+    r.classList.toggle("checked", checked.has(id));
+    syncAll();
+  });
+  syncAll();
+}
+function syncAll() {
+  const n = checked.size;
+  $("selCount").textContent = n ? `${n} öğrenci işaretli` : "";
+  $("clearBtn").style.display = n ? "" : "none";
+}
+
+async function onApply() {
+  const v = $("clubSel").value;
+  if (!checked.size) return toast("Önce öğrencileri işaretleyin");
+  if (!v) return toast("Önce bir kulüp seçin");
+  const clubId = v === "none" ? null : +v;
+  const ids = [...checked];
+  const prev = new Map(ids.map(id => [id, data.students.find(s => s.id === id).club_id]));
+  ids.forEach(id => { data.students.find(s => s.id === id).club_id = clubId; });
+  checked.clear(); paintRows(); refreshBar();
+  setState("Kaydediliyor…");
+  try {
+    await API.saveAll(ids.map(id => ({ id, club_id: clubId })));
+    data.done_at = null; refreshBar();
+    setState("Kaydedildi ✓", "ok"); setTimeout(() => setState(""), 2000);
+    toast(`${ids.length} öğrenci → ${clubId == null ? "kulüpsüz" : clubName(clubId)}`);
+  } catch (err) {
+    ids.forEach(id => { data.students.find(s => s.id === id).club_id = prev.get(id); });
+    paintRows(); refreshBar();
+    setState("Kaydedilemedi – bağlantınızı kontrol edin", "err"); toast("Kaydedilemedi, tekrar deneyin");
+  }
+}
+
+$("finish").onclick = async () => {
+  if (data.done_at) {
+    try { await API.finish(false); data.done_at = null; refreshBar(); toast("Sınıf tekrar düzenlemeye açıldı"); } catch (e) { toast("İşlem yapılamadı"); }
+    return;
+  }
+  const { sel, total } = counts();
+  if (sel < total && !confirm(`${total - sel} öğrenci için kulüp seçilmedi. Yine de sınıf tamam sayılsın mı?`)) return;
+  $("finish").disabled = true;
+  try {
+    await API.finish(true);
+    data.done_at = new Date().toISOString(); refreshBar();
+    toast("Teşekkürler, sınıfınız tamamlandı ✓");
+  } catch (e) { toast("Kaydedilemedi, tekrar deneyin"); }
+  $("finish").disabled = false;
+};
+
+(async () => {
+  if (!API.validToken()) {
+    $("sub").textContent = "";
+    $("main").innerHTML = '<div class="msg">Geçersiz bağlantı. <a href="./">Buradan adınızı seçerek</a> sınıfınıza girebilirsiniz.</div>';
+    return;
+  }
+  try {
+    data = await API.get();
+    if (!data) throw new Error("not found");
+    render();
+  } catch (e) {
+    $("sub").textContent = "";
+    $("main").innerHTML = '<div class="msg">Bağlantı geçersiz veya yüklenemedi. <a href="./">Buradan adınızı seçerek</a> tekrar deneyin.</div>';
+  }
+})();
+</script>
+</body>
+</html>

@@ -51,32 +51,45 @@
 <script>
 const SB_URL = "https://ijmwxvjewcvcukynbntt.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlqbXd4dmpld2N2Y3VreW5ibnR0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDkzMDc5MTEsImV4cCI6MjA2NDg4MzkxMX0.TR-bZ8wbotjOMYSLKJf6vxemlzAoIPWwZYA-c47m1LU";
+/*API-START*/
 const key = new URLSearchParams(location.search).get("k");
+const API = {
+  get: async () => {
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/kulup_admin`, {
+      method: "POST",
+      headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_key: key })
+    });
+    return r.ok ? r.json() : null;
+  }
+};
+/*API-END*/
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 let D = null, tab = "classes";
 const base = location.origin + location.pathname.replace(/admin\.html$/, "");
 
 async function load() {
-  const r = await fetch(`${SB_URL}/rest/v1/rpc/kulup_admin`, {
-    method: "POST",
-    headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_key: key })
-  });
-  D = r.ok ? await r.json() : null;
+  D = await API.get();
   if (!D) { $("main").textContent = "Yetkisiz erişim."; return; }
   $("csv").hidden = false;
   render();
 }
 function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), 2000); }
+function commonMessage() {
+  return `Sayın sınıf rehber öğretmenlerimiz,\n\nKulüp seçimi için aşağıdaki bağlantıyı açın, listeden adınızı seçin; sınıfınız açılacaktır:\n${base}\n\nÖğrencileri işaretleyip kulübü seçin ve "Uygula"ya basın. Seçimler otomatik kaydedilir. İşiniz bitince "Sınıf tamam" düğmesine basınız.\n\nTeşekkürler.`;
+}
+function message(c) {
+  return `Sayın ${c.teacher || c.class_name + " sınıf öğretmeni"},\n\n${c.class_name} sınıfının kulüp seçimi için bağlantı:\n${base}sinif.html?t=${c.token}\n\nHer öğrencinin seçtiği kulübü listeden işaretleyiniz; seçimler otomatik kaydedilir. İşiniz bitince "Sınıf tamam" düğmesine basınız.\n\nTeşekkürler.`;
+}
 function clubName(id) { const c = D.clubs.find(c => c.id === id); return c ? c.name : ""; }
 
 function render() {
   const total = D.classes.reduce((a, c) => a + c.total, 0);
   const sel = D.classes.reduce((a, c) => a + c.selected, 0);
-  const sent = D.classes.filter(c => c.submitted_at).length;
+  const sent = D.classes.filter(c => c.done_at).length;
   const head = `<div class="sum">
-    <div><b>${sent} / ${D.classes.length}</b>sınıf kaydetti</div>
+    <div><b>${sent} / ${D.classes.length}</b>sınıf tamamladı</div>
     <div><b>${sel} / ${total}</b>öğrenci için kulüp seçildi</div></div>
     <div class="tabs">
       <button data-t="classes" class="${tab==="classes"?"on":""}">Sınıflar</button>
@@ -85,14 +98,16 @@ function render() {
     </div>`;
   let body = "";
   if (tab === "classes") {
-    body = `<table><tr><th>Sınıf</th><th class="num">Seçilen</th><th>Durum</th><th>Bağlantı</th></tr>` +
+    body = `<table><tr><th>Sınıf</th><th>Sınıf öğretmeni</th><th class="num">Seçilen</th><th>Durum</th><th>Mesaj</th></tr>` +
       D.classes.map(c => `<tr>
         <td><b>${esc(c.class_name)}</b></td>
+        <td>${esc(c.teacher || "")}</td>
         <td class="num">${c.selected} / ${c.total}</td>
-        <td>${c.submitted_at ? `<span class="ok">Kaydedildi</span><div class="muted">${new Date(c.submitted_at).toLocaleString("tr-TR")}</div>` : `<span class="warn">Bekliyor</span>`}</td>
-        <td><button class="small gray" data-copy="${c.token}">Bağlantıyı kopyala</button></td></tr>`).join("") + `</table>
-      <p><button class="small" id="copyAll">Tüm bağlantıları kopyala (sınıf – bağlantı)</button></p>`;
-  } else if (tab === "clubs") {
+        <td>${c.done_at ? `<span class="ok">Tamam</span>` : c.selected > 0 ? `<span class="warn">Devam ediyor</span>` : `<span class="muted">Bekliyor</span>`}</td>
+        <td><button class="small gray" data-msg="${esc(c.class_name)}">Bireysel mesaj</button></td></tr>`).join("") + `</table>
+      <p><button class="small" id="copyCommon">Ortak mesajı kopyala</button> <span class="muted">Tek mesaj, tek bağlantı: öğretmen adını listeden seçer. Öğretmen grubuna gönderin.</span></p>
+      <p><button class="small gray" id="copyAll">Tüm bireysel mesajları kopyala</button> <span class="muted">Yedek yol: her öğretmene kendi sınıfının özel bağlantısı.</span></p>`;
+    } else if (tab === "clubs") {
     body = D.clubs.map(c => {
       const st = D.students.filter(s => s.club_id === c.id);
       return `<details><summary>${esc(c.name)} — ${st.length} öğrenci</summary>
@@ -107,16 +122,17 @@ function render() {
   }
   $("main").innerHTML = head + body;
   document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
-  document.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => copy(`${base}?t=${b.dataset.copy}`));
+  document.querySelectorAll("[data-msg]").forEach(b => b.onclick = () => copy(message(D.classes.find(c => c.class_name === b.dataset.msg))));
+  const cc = $("copyCommon"); if (cc) cc.onclick = () => copy(commonMessage());
   const ca = $("copyAll");
-  if (ca) ca.onclick = () => copy(D.classes.map(c => `${c.class_name}\t${base}?t=${c.token}`).join("\n"));
+  if (ca) ca.onclick = () => copy(D.classes.map(message).join("\n\n———\n\n"));
 }
 async function copy(t) { try { await navigator.clipboard.writeText(t); toast("Kopyalandı"); } catch { prompt("Kopyalayın:", t); } }
 
 $("csv").onclick = () => {
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = [["Sınıf","Okul No","Ad Soyad","Kulüp"].map(q).join(";")]
-    .concat(D.students.map(s => [s.class_name, s.no, s.name, clubName(s.club_id)].map(q).join(";")));
+  const lines = [["Sınıf","Okul No","Ad","Soyad","Kulüp"].map(q).join(";")]
+    .concat(D.students.map(s => [s.class_name, s.no, s.first ?? s.name, s.last ?? "", clubName(s.club_id)].map(q).join(";")));
   const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = "kulup-secimi.csv"; a.click();
