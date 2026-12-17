@@ -22,6 +22,24 @@
   .last { background:#eef4ff; border-color:var(--accent); }
   .msg { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin:16px 0; }
   .muted { color:var(--muted); font-size:14px; }
+
+  .club { background:var(--card); border:1px solid var(--line); border-radius:10px; margin:6px 0; padding:10px 14px; }
+  .club summary { font-weight:600; cursor:pointer; }
+  .club .tch { color:var(--muted); font-size:14px; margin:6px 0; }
+  .club ul { margin:6px 0 10px; padding-left:20px; font-size:15px; }
+  .pbtn { font:inherit; font-weight:600; border:1px solid var(--accent); background:#fff; color:var(--accent); border-radius:8px; padding:8px 14px; cursor:pointer; margin:4px 0; }
+  .allc > summary { font-weight:700; font-size:16px; cursor:pointer; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:13px 14px; margin-bottom:8px; list-style:none; }
+  #printArea { display:none; }
+  @media print {
+    body > *:not(#printArea) { display:none !important; }
+    #printArea { display:block; font:13pt/1.4 "Times New Roman",serif; color:#000; }
+    .pp { page-break-after:always; } .pp:last-child { page-break-after:auto; }
+    .pp h3 { text-align:center; margin:0 0 4px; font-size:13pt; }
+    .pp h2 { text-align:center; margin:14px 0; font-size:15pt; }
+    .pp table { width:100%; border-collapse:collapse; }
+    .pp th, .pp td { border:1px solid #000; padding:5px 8px; text-align:left; }
+    .pp td.n { text-align:center; width:60px; }
+  }
 </style>
 </head>
 <body>
@@ -30,6 +48,7 @@
   <div class="sub">Sınıfınızı seçin, öğrenci listeniz açılsın.</div>
 </header>
 <main id="main"><div class="muted">Yükleniyor…</div></main>
+<div id="printArea"></div>
 <script>
 /*API-START*/
 // Veri katmanı: yalnızca bu blok arka uca (Supabase) bağlıdır.
@@ -44,6 +63,15 @@ const API = {
     });
     if (!r.ok) throw new Error(await r.text());
     return r.json();
+  },
+  clubLists: async () => {
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/kulup_club_lists`, {
+      method: "POST",
+      headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" },
+      body: "{}"
+    });
+    if (!r.ok) throw new Error(await r.text());
+    return r.json();
   }
 };
 /*API-END*/
@@ -51,6 +79,31 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
 const norm = s => String(s || "").toLocaleLowerCase("tr").replace(/\s+/g, " ").trim();
 let list = [], last = null;
+let clubsData = null;
+const nmOf = s => `${s.first ?? ""} ${s.last ?? ""}`.trim();
+function clubPrintHtml(c) {
+  const rows = c.students.map((s, i) => `<tr><td class="n">${i + 1}</td><td class="n">${esc(s.class_name.replace("-", "/"))}</td><td class="n">${s.no}</td><td>${esc(nmOf(s))}</td></tr>`).join("");
+  return `<div class="pp"><h3>2026-2027 EĞİTİM ÖĞRETİM YILI HALİDE EDİP ADIVAR ORTAOKULU</h3>
+    <h3>SOSYAL ETKİNLİKLER YÖNETMELİĞİ ÖĞRENCİ KULÜPLERİ</h3>
+    <h2>${esc(c.name.toLocaleUpperCase("tr"))} ÖĞRENCİ LİSTESİ</h2>
+    <p><b>Kulüp öğretmenleri:</b> ${esc(c.teachers)}</p>
+    <table><tr><th>SIRA NO</th><th>SINIFI</th><th>OKUL NO</th><th>ADI SOYADI</th></tr>${rows}</table>
+    <p>Toplam: ${c.students.length} öğrenci</p></div>`;
+}
+function printClubs(list) { $("printArea").innerHTML = list.map(clubPrintHtml).join(""); window.print(); }
+async function openClubs(det) {
+  if (!det.open || clubsData) return;
+  const box = $("clubsBox"); box.textContent = "Yükleniyor…";
+  try {
+    clubsData = await API.clubLists();
+    box.innerHTML = clubsData.map(c => `<details class="club"><summary>${esc(c.name)} — ${c.students.length} öğrenci</summary>
+      <div class="tch">Kulüp öğretmenleri: ${esc(c.teachers)}</div>
+      <button class="pbtn" data-pc="${c.id}">Çıktı al</button>
+      <ul>${c.students.map(s => `<li>${esc(s.class_name)} · ${esc(nmOf(s))}</li>`).join("")}</ul></details>`).join("");
+    box.querySelectorAll("[data-pc]").forEach(b => b.onclick = () => printClubs([clubsData.find(c => c.id === +b.dataset.pc)]));
+  } catch (e) { box.textContent = "Liste yüklenemedi."; clubsData = null; }
+}
+
 try { last = localStorage.getItem("kulup_last"); } catch (e) {}
 const href = c => "sinif.html?t=" + c.token;
 function remember(c) { try { localStorage.setItem("kulup_last", c.class_name); } catch (e) {} }
@@ -69,7 +122,8 @@ function render(q) {
     list = await API.list();
     if (!Array.isArray(list) || !list.length) throw new Error("empty");
     list.sort((a, b) => String(a.class_name).localeCompare(String(b.class_name), "tr"));
-    $("main").innerHTML = '<input type="search" id="q" placeholder="Sınıfınızı veya adınızı yazın…" autocomplete="off"><div id="list"></div>';
+    $("main").innerHTML = '<details class="allc" id="allc"><summary>Tüm kulüpler (öğretmenler ve öğrenci listeleri)</summary><div id="clubsBox"></div></details><input type="search" id="q" placeholder="Sınıfınızı veya adınızı yazın…" autocomplete="off"><div id="list"></div>';
+    $("allc").addEventListener("toggle", e => openClubs(e.target));
     $("q").oninput = e => render(e.target.value);
     render("");
   } catch (e) {
