@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Kulüp Seçimi – Yönetim</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1d2433; --muted:#6b7280; --line:#e3e6eb; --accent:#1f6feb; --ok:#1a7f37; --warn:#b45309; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:14px 20px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+  h1 { margin:0; font-size:19px; }
+  main { max-width:1000px; margin:0 auto; padding:16px; }
+  .tabs { display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap; }
+  .tabs button { background:#fff; color:var(--ink); border:1px solid var(--line); }
+  .tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:8px 14px; background:var(--accent); color:#fff; cursor:pointer; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th, td { padding:9px 12px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { background:#fafbfc; font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; }
+  tr:last-child td { border-bottom:0; }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .ok { color:var(--ok); font-weight:600; }
+  .warn { color:var(--warn); font-weight:600; }
+  .muted { color:var(--muted); font-size:13px; }
+  .sum { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  .sum div { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 16px; }
+  .sum b { font-size:22px; display:block; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:10px; margin:8px 0; padding:10px 14px; }
+  summary { cursor:pointer; font-weight:600; }
+  details ul { margin:8px 0 0; padding-left:20px; columns:2; }
+  @media (max-width:640px){ details ul { columns:1; } }
+  .small { padding:5px 10px; font-size:13px; }
+  .gray { background:#fff; color:var(--accent); border:1px solid var(--accent); }
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#1d2433; color:#fff; padding:10px 18px; border-radius:8px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kulüp Seçimi – Yönetim</h1>
+  <div>
+    <button id="csv" hidden>Excel'e aktar (CSV)</button>
+    <button id="reload" class="gray">Yenile</button>
+  </div>
+</header>
+<main id="main">Yükleniyor…</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const SB_URL = "https://ijmwxvjewcvcukynbntt.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlqbXd4dmpld2N2Y3VreW5ibnR0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDkzMDc5MTEsImV4cCI6MjA2NDg4MzkxMX0.TR-bZ8wbotjOMYSLKJf6vxemlzAoIPWwZYA-c47m1LU";
+const key = new URLSearchParams(location.search).get("k");
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+let D = null, tab = "classes";
+const base = location.origin + location.pathname.replace(/admin\.html$/, "");
+
+async function load() {
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/kulup_admin`, {
+    method: "POST",
+    headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_key: key })
+  });
+  D = r.ok ? await r.json() : null;
+  if (!D) { $("main").textContent = "Yetkisiz erişim."; return; }
+  $("csv").hidden = false;
+  render();
+}
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), 2000); }
+function clubName(id) { const c = D.clubs.find(c => c.id === id); return c ? c.name : ""; }
+
+function render() {
+  const total = D.classes.reduce((a, c) => a + c.total, 0);
+  const sel = D.classes.reduce((a, c) => a + c.selected, 0);
+  const sent = D.classes.filter(c => c.submitted_at).length;
+  const head = `<div class="sum">
+    <div><b>${sent} / ${D.classes.length}</b>sınıf kaydetti</div>
+    <div><b>${sel} / ${total}</b>öğrenci için kulüp seçildi</div></div>
+    <div class="tabs">
+      <button data-t="classes" class="${tab==="classes"?"on":""}">Sınıflar</button>
+      <button data-t="clubs" class="${tab==="clubs"?"on":""}">Kulüpler</button>
+      <button data-t="missing" class="${tab==="missing"?"on":""}">Seçilmeyenler</button>
+    </div>`;
+  let body = "";
+  if (tab === "classes") {
+    body = `<table><tr><th>Sınıf</th><th class="num">Seçilen</th><th>Durum</th><th>Bağlantı</th></tr>` +
+      D.classes.map(c => `<tr>
+        <td><b>${esc(c.class_name)}</b></td>
+        <td class="num">${c.selected} / ${c.total}</td>
+        <td>${c.submitted_at ? `<span class="ok">Kaydedildi</span><div class="muted">${new Date(c.submitted_at).toLocaleString("tr-TR")}</div>` : `<span class="warn">Bekliyor</span>`}</td>
+        <td><button class="small gray" data-copy="${c.token}">Bağlantıyı kopyala</button></td></tr>`).join("") + `</table>
+      <p><button class="small" id="copyAll">Tüm bağlantıları kopyala (sınıf – bağlantı)</button></p>`;
+  } else if (tab === "clubs") {
+    body = D.clubs.map(c => {
+      const st = D.students.filter(s => s.club_id === c.id);
+      return `<details><summary>${esc(c.name)} — ${st.length} öğrenci</summary>
+        <div class="muted">${esc(c.teachers)}</div>
+        <ul>${st.map(s => `<li>${esc(s.class_name)} · ${esc(s.name)}</li>`).join("")}</ul></details>`;
+    }).join("");
+  } else {
+    const m = D.students.filter(s => s.club_id == null);
+    body = `<p class="muted">${m.length} öğrenci için henüz kulüp seçilmedi.</p>` +
+      `<table><tr><th>Sınıf</th><th>No</th><th>Ad Soyad</th></tr>` +
+      m.map(s => `<tr><td>${esc(s.class_name)}</td><td>${s.no}</td><td>${esc(s.name)}</td></tr>`).join("") + `</table>`;
+  }
+  $("main").innerHTML = head + body;
+  document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
+  document.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => copy(`${base}?t=${b.dataset.copy}`));
+  const ca = $("copyAll");
+  if (ca) ca.onclick = () => copy(D.classes.map(c => `${c.class_name}\t${base}?t=${c.token}`).join("\n"));
+}
+async function copy(t) { try { await navigator.clipboard.writeText(t); toast("Kopyalandı"); } catch { prompt("Kopyalayın:", t); } }
+
+$("csv").onclick = () => {
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [["Sınıf","Okul No","Ad Soyad","Kulüp"].map(q).join(";")]
+    .concat(D.students.map(s => [s.class_name, s.no, s.name, clubName(s.club_id)].map(q).join(";")));
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "kulup-secimi.csv"; a.click();
+};
+$("reload").onclick = load;
+load();
+</script>
+</body>
+</html>

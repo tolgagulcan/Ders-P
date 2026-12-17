@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Kulüp Seçimi</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1d2433; --muted:#6b7280; --line:#e3e6eb; --accent:#1f6feb; --ok:#1a7f37; --warn:#b45309; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:14px 16px; position:sticky; top:0; z-index:5; }
+  header h1 { margin:0; font-size:18px; }
+  header .sub { color:var(--muted); font-size:14px; margin-top:2px; }
+  main { max-width:760px; margin:0 auto; padding:12px 12px 120px; }
+  .msg { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin:16px 0; }
+  .row { display:flex; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:8px 0; }
+  .row.done { border-left:4px solid var(--ok); }
+  .no { width:46px; color:var(--muted); font-variant-numeric:tabular-nums; text-align:right; flex:none; }
+  .name { flex:1; min-width:0; font-weight:600; font-size:15px; }
+  select { flex:none; width:44%; max-width:300px; font-size:15px; padding:9px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+  select.set { border-color:var(--ok); }
+  .bar { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line); padding:10px 14px; display:flex; gap:12px; align-items:center; justify-content:space-between; }
+  .bar .info { font-size:14px; color:var(--muted); }
+  button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:11px 22px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  .toast { position:fixed; left:50%; bottom:78px; transform:translateX(-50%); background:#1d2433; color:#fff; padding:10px 18px; border-radius:8px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+  .filter { display:flex; gap:8px; margin:10px 0 4px; }
+  .filter input { flex:1; font:inherit; padding:9px 10px; border:1px solid var(--line); border-radius:8px; }
+  .bulk { display:flex; gap:8px; align-items:center; margin:6px 0 10px; font-size:14px; color:var(--muted); flex-wrap:wrap; }
+  .bulk select { width:auto; max-width:none; }
+  .bulk button { padding:8px 14px; font-size:14px; background:#fff; color:var(--accent); border:1px solid var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Kulüp Seçimi</h1>
+  <div class="sub" id="sub">Yükleniyor…</div>
+</header>
+<main id="main"></main>
+<div class="bar" id="bar" hidden>
+  <div class="info" id="info"></div>
+  <button id="save">Kaydet</button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const SB_URL = "https://ijmwxvjewcvcukynbntt.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlqbXd4dmpld2N2Y3VreW5ibnR0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDkzMDc5MTEsImV4cCI6MjA2NDg4MzkxMX0.TR-bZ8wbotjOMYSLKJf6vxemlzAoIPWwZYA-c47m1LU";
+const token = new URLSearchParams(location.search).get("t");
+const $ = id => document.getElementById(id);
+let data = null, dirty = false;
+
+async function rpc(fn, body) {
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), 2500); }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c])); }
+
+function counts() {
+  const sel = data.students.filter(s => s.club_id != null).length;
+  return { sel, total: data.students.length };
+}
+function updateInfo() {
+  const { sel, total } = counts();
+  $("info").textContent = `${sel} / ${total} öğrenci için kulüp seçildi` + (dirty ? " · kaydedilmedi" : "");
+}
+
+function render() {
+  $("title").textContent = `${data.class_name} Sınıfı – Kulüp Seçimi`;
+  $("sub").textContent = data.submitted_at
+    ? "Son kayıt: " + new Date(data.submitted_at).toLocaleString("tr-TR")
+    : "Her öğrencinin seçtiği kulübü işaretleyip en altta Kaydet'e basın.";
+  const opts = '<option value="">— Seçilmedi —</option>' + data.clubs.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  const rows = data.students.map(s => `
+    <div class="row${s.club_id != null ? " done" : ""}" data-id="${s.id}">
+      <div class="no">${s.no}</div>
+      <div class="name">${esc(s.name)}</div>
+      <select class="${s.club_id != null ? "set" : ""}" data-id="${s.id}">${opts}</select>
+    </div>`).join("");
+  $("main").innerHTML = `
+    <div class="bulk">Hepsine uygula:
+      <select id="bulkSel">${opts}</select>
+      <button id="bulkBtn" type="button">Uygula</button>
+    </div>
+    ${rows}`;
+  data.students.forEach(s => {
+    const el = document.querySelector(`select[data-id="${s.id}"]`);
+    el.value = s.club_id == null ? "" : String(s.club_id);
+  });
+  $("main").addEventListener("change", e => {
+    if (e.target.tagName !== "SELECT" || !e.target.dataset.id) return;
+    setClub(+e.target.dataset.id, e.target.value);
+    updateInfo();
+  });
+  $("bulkBtn").onclick = () => {
+    const v = $("bulkSel").value;
+    if (!v) return toast("Önce bir kulüp seçin");
+    if (!confirm("Sınıftaki tüm öğrenciler bu kulübe atanacak. Emin misiniz?")) return;
+    data.students.forEach(s => { setClub(s.id, v); document.querySelector(`select[data-id="${s.id}"]`).value = v; });
+    updateInfo();
+  };
+  $("bar").hidden = false;
+  updateInfo();
+}
+function setClub(id, v) {
+  const s = data.students.find(x => x.id === id);
+  s.club_id = v === "" ? null : +v;
+  dirty = true;
+  const row = document.querySelector(`.row[data-id="${id}"]`);
+  row.classList.toggle("done", s.club_id != null);
+  row.querySelector("select").classList.toggle("set", s.club_id != null);
+}
+
+$("save").onclick = async () => {
+  const { sel, total } = counts();
+  if (sel < total && !confirm(`${total - sel} öğrenci için kulüp seçilmedi. Yine de kaydedilsin mi?`)) return;
+  $("save").disabled = true;
+  try {
+    await rpc("kulup_save", { p_token: token, p_assignments: data.students.map(s => ({ id: s.id, club_id: s.club_id })) });
+    dirty = false;
+    data.submitted_at = new Date().toISOString();
+    $("sub").textContent = "Son kayıt: " + new Date().toLocaleString("tr-TR");
+    updateInfo();
+    toast("Kaydedildi ✓");
+  } catch (e) {
+    toast("Kaydedilemedi, tekrar deneyin");
+  }
+  $("save").disabled = false;
+};
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+(async () => {
+  if (!/^[0-9a-f-]{36}$/i.test(token || "")) {
+    $("sub").textContent = "";
+    $("main").innerHTML = '<div class="msg">Geçersiz bağlantı. Lütfen size gönderilen bağlantıyı kullanın.</div>';
+    return;
+  }
+  try {
+    data = await rpc("kulup_get_class", { p_token: token });
+    if (!data) throw new Error("not found");
+    render();
+  } catch (e) {
+    $("sub").textContent = "";
+    $("main").innerHTML = '<div class="msg">Bağlantı geçersiz veya yüklenemedi.</div>';
+  }
+})();
+</script>
+</body>
+</html>
