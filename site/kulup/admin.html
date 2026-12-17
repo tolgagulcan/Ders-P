@@ -81,7 +81,7 @@ const API = {
 /*API-END*/
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
-let D = null, tab = "classes";
+let D = null, tab = "clubs";
 const base = location.origin + location.pathname.replace(/admin\.html$/, "");
 
 async function load() {
@@ -116,6 +116,24 @@ function doPrint(list) {
   $("printArea").innerHTML = list.map(printHtml).join("");
   window.print();
 }
+
+function clubStudents(id) {
+  return D.students.filter(s => s.club_id === id).sort((x, y) => x.class_name.localeCompare(y.class_name, "tr") || `${x.first ?? x.name} ${x.last ?? ""}`.localeCompare(`${y.first ?? y.name} ${y.last ?? ""}`, "tr"));
+}
+function printClubHtml(c) {
+  const st = clubStudents(c.id);
+  const rows = st.map((s, i) => `<tr><td class="n">${i + 1}</td><td class="n">${esc(s.class_name.replace("-", "/"))}</td><td class="n">${s.no}</td><td>${esc(s.first ?? s.name)} ${esc(s.last ?? "")}</td></tr>`).join("");
+  return `<div class="pp"><h3>2026-2027 EĞİTİM ÖĞRETİM YILI HALİDE EDİP ADIVAR ORTAOKULU</h3>
+    <h3>SOSYAL ETKİNLİKLER YÖNETMELİĞİ ÖĞRENCİ KULÜPLERİ</h3>
+    <h2>${esc(c.name.toLocaleUpperCase("tr"))} ÖĞRENCİ LİSTESİ</h2>
+    <p><b>Kulüp öğretmenleri:</b> ${esc(c.teachers)}</p>
+    <table><tr><th>SIRA NO</th><th>SINIFI</th><th>OKUL NO</th><th>ADI SOYADI</th></tr>${rows}</table>
+    <p>Toplam: ${st.length} öğrenci</p></div>`;
+}
+function doPrintClubs(list) {
+  $("printArea").innerHTML = list.map(printClubHtml).join("");
+  window.print();
+}
 function clubName(id) { const c = D.clubs.find(c => c.id === id); return c ? c.name : ""; }
 
 function render() {
@@ -126,8 +144,8 @@ function render() {
     <div><b>${sent} / ${D.classes.length}</b>sınıf tamamladı</div>
     <div><b>${sel} / ${total}</b>öğrenci için kulüp seçildi</div></div>
     <div class="tabs">
+      <button data-t="clubs" class="${tab==="clubs"?"on":""}">Tüm kulüpler</button>
       <button data-t="classes" class="${tab==="classes"?"on":""}">Sınıflar</button>
-      <button data-t="clubs" class="${tab==="clubs"?"on":""}">Kulüpler</button>
       <button data-t="missing" class="${tab==="missing"?"on":""}">Seçilmeyenler</button>
     </div>`;
   let body = "";
@@ -143,11 +161,13 @@ function render() {
       <p><button class="small" id="printDone">Tamamlanan sınıfların çıktısını al</button> <span class="muted">Yalnızca "Sınıf tamam" denen sınıflar; her sınıf ayrı sayfa.</span></p>
       <p><button class="small gray" id="copyAll">Tüm bireysel mesajları kopyala</button> <span class="muted">Yedek yol: her öğretmene kendi sınıfının özel bağlantısı.</span></p>`;
     } else if (tab === "clubs") {
-    body = D.clubs.map(c => {
-      const st = D.students.filter(s => s.club_id === c.id);
+    body = `<p><button class="small" id="printClubs">Tüm kulüplerin çıktısını al</button> <span class="muted">Her kulüp ayrı sayfa: kulüp öğretmenleri ve tüm öğrencileri.</span></p>` +
+      D.clubs.map(c => {
+      const st = clubStudents(c.id);
       return `<details><summary>${esc(c.name)} — ${st.length} öğrenci</summary>
-        <div class="muted">${esc(c.teachers)}</div>
-        <ul>${st.map(s => `<li>${esc(s.class_name)} · ${esc(s.name)}</li>`).join("")}</ul></details>`;
+        <div class="muted">Kulüp öğretmenleri: ${esc(c.teachers)}</div>
+        <p><button class="small" data-printclub="${c.id}">Bu kulübün çıktısını al</button></p>
+        <ul>${st.map(s => `<li>${esc(s.class_name)} · ${esc(s.first ?? s.name)} ${esc(s.last ?? "")}</li>`).join("")}</ul></details>`;
     }).join("");
   } else {
     const m = D.students.filter(s => s.club_id == null);
@@ -159,6 +179,8 @@ function render() {
   document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
   document.querySelectorAll("[data-msg]").forEach(b => b.onclick = () => copy(message(D.classes.find(c => c.class_name === b.dataset.msg))));
   document.querySelectorAll("[data-print]").forEach(b => b.onclick = () => doPrint([D.classes.find(c => c.class_name === b.dataset.print)]));
+  document.querySelectorAll("[data-printclub]").forEach(b => b.onclick = () => doPrintClubs([D.clubs.find(c => c.id === +b.dataset.printclub)]));
+  const pc = $("printClubs"); if (pc) pc.onclick = () => doPrintClubs(D.clubs);
   const pd = $("printDone"); if (pd) pd.onclick = () => doPrint(D.classes.filter(c => c.done_at));
   const cc = $("copyCommon"); if (cc) cc.onclick = () => copy(commonMessage());
   const ca = $("copyAll");
