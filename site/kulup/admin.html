@@ -47,7 +47,8 @@
     .pp table { width:100%; border-collapse:collapse; }
     .pp th, .pp td { border:1px solid #000; padding:5px 8px; vertical-align:top; text-align:left; }
     .pp td.n { text-align:center; width:50px; }
-    .pp .sg { margin-top:36px; text-align:right; }
+    .pp table.g td { width:50%; height:3.6cm; text-align:left; }
+    .pp table.g td b { display:block; margin-bottom:4px; text-transform:uppercase; }
   }
 </style>
 </head>
@@ -101,15 +102,16 @@ function message(c) {
 function printHtml(c) {
   const st = D.students.filter(s => s.class_name === c.class_name);
   const nm = s => `${s.first ?? s.name} ${s.last ?? ""}`.trim();
-  const rows = D.clubs.map(k => {
-    const l = st.filter(s => s.club_id === k.id).sort((x, y) => nm(x).localeCompare(nm(y), "tr")).map(nm);
-    return `<tr><td class="n">${k.id}</td><td>${esc(k.name.toLocaleUpperCase("tr"))}</td><td>${l.map(esc).join("<br>")}</td></tr>`;
-  }).join("");
+  const cells = D.clubs.map(k => {
+    const l = st.filter(s => s.club_id === k.id).map(nm).sort((x, y) => x.localeCompare(y, "tr"));
+    return `<td><b>${esc(k.name)}</b>${l.map(esc).join("<br>")}</td>`;
+  });
+  cells.push(`<td><b>Sınıf rehber öğretmeni</b>${esc(c.teacher || "")}<br><br>İmza</td>`);
+  let rows = "";
+  for (let i = 0; i < cells.length; i += 2) rows += `<tr>${cells[i]}${cells[i + 1] || "<td></td>"}</tr>`;
   return `<div class="pp"><h3>2026-2027 EĞİTİM ÖĞRETİM YILI HALİDE EDİP ADIVAR ORTAOKULU</h3>
     <h3>SOSYAL ETKİNLİKLER YÖNETMELİĞİ ÖĞRENCİ KULÜPLERİ</h3>
-    <h2>${esc(c.class_name.replace("-", "/"))} SINIFI ÖĞRENCİ LİSTESİ</h2>
-    <table><tr><th>SIRA NO</th><th>SOSYAL KULÜP ADI</th><th>KULÜPTE GÖREVLİ ÖĞRENCİLERİN ADI SOYADI</th></tr>${rows}</table>
-    <div class="sg">Sınıf Rehber Öğretmeni<br>${esc(c.teacher || "")}</div></div>`;
+    <h2>${esc(c.class_name.replace("-", "/"))} SINIFI ÖĞRENCİ LİSTESİ</h2><table class="g">${rows}</table></div>`;
 }
 function doPrint(list) {
   if (!list.length) return toast("Tamamlanan sınıf yok");
