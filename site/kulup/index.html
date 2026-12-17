@@ -17,7 +17,7 @@
   .item { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:13px 14px; margin:6px 0; font:inherit; color:var(--ink); cursor:pointer; text-decoration:none; }
   .item:active { background:#eef4ff; }
   .item b { font-weight:600; }
-  .cls { font-weight:700; color:var(--accent); white-space:nowrap; }
+  .cls { font-weight:700; color:var(--accent); white-space:nowrap; display:inline-block; min-width:2.6em; }
   .ok { color:var(--ok); font-weight:700; margin-left:6px; }
   .last { background:#eef4ff; border-color:var(--accent); }
   .msg { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin:16px 0; }
@@ -27,7 +27,7 @@
 <body>
 <header>
   <h1>Kulüp Seçimi</h1>
-  <div class="sub">Sınıf rehber öğretmeni: adınızı seçin, sınıfınız açılsın.</div>
+  <div class="sub">Sınıfınızı seçin, öğrenci listeniz açılsın.</div>
 </header>
 <main id="main"><div class="muted">Yükleniyor…</div></main>
 <script>
@@ -60,16 +60,16 @@ function render(q) {
   const shown = list.filter(c => !q || norm(c.teacher).includes(q) || norm(c.class_name).includes(q));
   const lc = !q && last ? list.find(c => c.class_name === last) : null;
   $("list").innerHTML =
-    (lc ? `<div class="muted">Son seçiminiz</div><a class="item last" data-c="${esc(lc.class_name)}" href="${href(lc)}"><b>${esc(lc.teacher)}</b><span class="cls">${esc(lc.class_name)}</span></a><div class="muted" style="margin-top:12px">Tüm öğretmenler</div>` : "") +
-    (shown.length ? shown.map(c => `<a class="item" data-c="${esc(c.class_name)}" href="${href(c)}"><b>${esc(c.teacher)}</b><span><span class="cls">${esc(c.class_name)}</span>${c.done ? '<span class="ok">✓</span>' : ""}</span></a>`).join("") : '<div class="msg">Eşleşen öğretmen bulunamadı.</div>');
+    (lc ? `<div class="muted">Son seçiminiz</div><a class="item last" data-c="${esc(lc.class_name)}" href="${href(lc)}"><span class="cls">${esc(lc.class_name)}</span><b>${esc(lc.teacher)}</b></a><div class="muted" style="margin-top:12px">Tüm sınıflar</div>` : "") +
+    (shown.length ? shown.map(c => `<a class="item" data-c="${esc(c.class_name)}" href="${href(c)}"><span><span class="cls">${esc(c.class_name)}</span> <b>${esc(c.teacher)}</b></span>${c.done ? '<span class="ok">✓</span>' : ""}</a>`).join("") : '<div class="msg">Eşleşen öğretmen bulunamadı.</div>');
   document.querySelectorAll("#list a").forEach(a => a.onclick = () => remember(list.find(c => c.class_name === a.dataset.c)));
 }
 (async () => {
   try {
     list = await API.list();
     if (!Array.isArray(list) || !list.length) throw new Error("empty");
-    list.sort((a, b) => String(a.teacher).localeCompare(String(b.teacher), "tr"));
-    $("main").innerHTML = '<input type="search" id="q" placeholder="Adınızı veya sınıfınızı yazın…" autocomplete="off"><div id="list"></div>';
+    list.sort((a, b) => String(a.class_name).localeCompare(String(b.class_name), "tr"));
+    $("main").innerHTML = '<input type="search" id="q" placeholder="Sınıfınızı veya adınızı yazın…" autocomplete="off"><div id="list"></div>';
     $("q").oninput = e => render(e.target.value);
     render("");
   } catch (e) {
