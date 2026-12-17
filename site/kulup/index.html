@@ -24,7 +24,8 @@
   .muted { color:var(--muted); font-size:14px; }
 
   .club { background:var(--card); border:1px solid var(--line); border-radius:10px; margin:6px 0; padding:10px 14px; }
-  .club summary { font-weight:600; cursor:pointer; }
+  .club summary { font-weight:600; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .club summary .pbtn { margin:0; padding:6px 12px; flex:none; }
   .club .tch { color:var(--muted); font-size:14px; margin:6px 0; }
   .club ul { margin:6px 0 10px; padding-left:20px; font-size:15px; }
   .pbtn { font:inherit; font-weight:600; border:1px solid var(--accent); background:#fff; color:var(--accent); border-radius:8px; padding:8px 14px; cursor:pointer; margin:4px 0; }
@@ -96,11 +97,11 @@ async function openClubs(det) {
   const box = $("clubsBox"); box.textContent = "Yükleniyor…";
   try {
     clubsData = await API.clubLists();
-    box.innerHTML = clubsData.map(c => `<details class="club"><summary>${esc(c.name)} — ${c.students.length} öğrenci</summary>
+    box.innerHTML = '<button class="pbtn" id="printAllClubs">Tüm kulüpleri çıktı al</button>' + clubsData.map(c => `<details class="club"><summary><span>${esc(c.name)} — ${c.students.length} öğrenci</span><button class="pbtn" data-pc="${c.id}">Çıktı al</button></summary>
       <div class="tch">Kulüp öğretmenleri: ${esc(c.teachers)}</div>
-      <button class="pbtn" data-pc="${c.id}">Çıktı al</button>
       <ul>${c.students.map(s => `<li>${esc(s.class_name)} · ${esc(nmOf(s))}</li>`).join("")}</ul></details>`).join("");
-    box.querySelectorAll("[data-pc]").forEach(b => b.onclick = () => printClubs([clubsData.find(c => c.id === +b.dataset.pc)]));
+    box.querySelectorAll("[data-pc]").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); printClubs([clubsData.find(c => c.id === +b.dataset.pc)]); });
+    $("printAllClubs").onclick = () => printClubs(clubsData);
   } catch (e) { box.textContent = "Liste yüklenemedi."; clubsData = null; }
 }
 
